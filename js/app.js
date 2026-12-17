@@ -9,6 +9,7 @@ const state = {
     currentChapterId: 1,
     currentTestId: 1,
     studentName: localStorage.getItem('toeic_student_name') || 'Học Viên',
+    studentClass: localStorage.getItem('toeic_student_class') || '',
     theme: localStorage.getItem('toeic_writing_theme') || 'dark', // Dark mode default as flagship
     unscrambleIndex: 0,
     unscrambleWordsSelected: [],
@@ -102,21 +103,83 @@ function submitStudentNameToGoogleForm(fullName) {
 }
 
 // Student Profile & Login Overlay Handling
+const ALLOWED_STUDENT_CLASSES = ['TOEIC2026'];
+
+function normalizeAccountName(str) {
+    return String(str || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[đĐ]/g, 'd')
+        .toLowerCase()
+        .replace(/[-_]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+}
+
+function isTeacherAccountName(name) {
+    const norm = normalizeAccountName(name);
+    if (!norm) return false;
+    return norm === 'ptmn' ||
+        norm === 'gv' ||
+        norm === 'giao vien' ||
+        norm === 'teacher' ||
+        norm === 'co nguyet' ||
+        norm === 'miss nguyet' ||
+        norm === 'ms nguyet' ||
+        norm === 'nguyet pham' ||
+        norm === 'pham thi minh nguyet' ||
+        norm === 'pham minh nguyet' ||
+        norm === 'minh nguyet' ||
+        norm === 'missnguyet2026' ||
+        norm === 'ptmn2026' ||
+        norm === 'que anh' ||
+        norm.includes('ptmn');
+}
+
+function validateClassCode(name, rawClass) {
+    const cls = String(rawClass || '').replace(/\s+/g, '').trim().toUpperCase();
+    if (!cls) return { ok: false, classCode: '', isTeacher: false, error: 'Vui lòng nhập mã lớp học!' };
+    const isTeacher = isTeacherAccountName(name);
+    if (isTeacher && cls === 'GV') return { ok: true, classCode: 'GV', isTeacher: true, error: '' };
+    if (!isTeacher && ALLOWED_STUDENT_CLASSES.includes(cls)) return { ok: true, classCode: cls, isTeacher: false, error: '' };
+    return { ok: false, classCode: cls, isTeacher: false, error: 'Mã lớp không đúng! Vui lòng kiểm tra và nhập đúng mã lớp Miss Nguyệt đã cấp.' };
+}
+
 function initProfile() {
     const nameEntryOverlay = document.getElementById('nameEntryOverlay');
     const studentNameInput = document.getElementById('studentNameInput');
     const inputBoxContainer = document.getElementById('inputBoxContainer');
     const nameInputError = document.getElementById('nameInputError');
+    const studentClassInput = document.getElementById('studentClassInput');
+    const classBoxContainer = document.getElementById('classBoxContainer');
+    const classInputError = document.getElementById('classInputError');
     const startLearningBtn = document.getElementById('startLearningBtn');
     const sidebarProfileBox = document.getElementById('sidebarProfileBox');
+    const sidebarStudentRole = document.getElementById('sidebarStudentRole');
     const sidebarStudentName = document.getElementById('sidebarStudentName');
     const profileAvatar = document.getElementById('profileAvatar');
     const changeNameBtn = document.getElementById('changeNameBtn');
 
+    function updateSidebarProfile(name, classCode, isTeacher) {
+        if (!sidebarProfileBox) return;
+        sidebarProfileBox.style.display = 'flex';
+        sidebarStudentName.textContent = name;
+        if (sidebarStudentRole) {
+            sidebarStudentRole.textContent = isTeacher ? 'Giáo viên • GV' : `Học viên • ${classCode}`;
+        }
+        profileAvatar.textContent = name.trim().charAt(0).toUpperCase();
+    }
+
     function checkStudentName() {
         const savedName = localStorage.getItem('toeic_student_name');
-        
-        if (!savedName || savedName.trim() === '' || savedName === 'Học Viên') {
+        const savedClass = localStorage.getItem('toeic_student_class');
+        const hasValidName = savedName && savedName.trim() !== '' && savedName !== 'Học Viên';
+        const classCheck = hasValidName ? validateClassCode(savedName, savedClass) : { ok: false };
+
+        if (!hasValidName || !classCheck.ok) {
+            if (hasValidName && studentNameInput && !studentNameInput.value) {
+                studentNameInput.value = savedName;
+            }
             if (nameEntryOverlay) {
                 nameEntryOverlay.style.display = 'flex';
                 nameEntryOverlay.style.opacity = '1';
@@ -124,12 +187,9 @@ function initProfile() {
             if (sidebarProfileBox) sidebarProfileBox.style.display = 'none';
         } else {
             state.studentName = savedName;
+            state.studentClass = classCheck.classCode;
             if (nameEntryOverlay) nameEntryOverlay.style.display = 'none';
-            if (sidebarProfileBox) {
-                sidebarProfileBox.style.display = 'flex';
-                sidebarStudentName.textContent = savedName;
-                profileAvatar.textContent = savedName.trim().charAt(0).toUpperCase();
-            }
+            updateSidebarProfile(savedName, classCheck.classCode, classCheck.isTeacher);
         }
     }
 
@@ -143,19 +203,41 @@ function initProfile() {
                 studentNameInput.focus();
                 return;
             }
+            if (nameInputError) nameInputError.style.display = 'none';
+            if (inputBoxContainer) inputBoxContainer.style.borderColor = '#0284c7';
+
+            const classCheck = validateClassCode(name, studentClassInput ? studentClassInput.value : '');
+            if (!classCheck.ok) {
+                if (classInputError) {
+                    classInputError.textContent = classCheck.error;
+                    classInputError.style.display = 'block';
+                }
+                if (classBoxContainer) classBoxContainer.style.borderColor = '#ef4444';
+                if (studentClassInput) studentClassInput.focus();
+                return;
+            }
 
             state.studentName = name;
+            state.studentClass = classCheck.classCode;
             localStorage.setItem('toeic_student_name', name);
+            localStorage.setItem('toeic_student_class', classCheck.classCode);
+            localStorage.setItem('studentClass', classCheck.classCode);
+            try {
+                sessionStorage.setItem('studentName', name);
+                sessionStorage.setItem('studentClass', classCheck.classCode);
+            } catch (_) {}
             if (window.ProgressManager) {
                 window.ProgressManager.data.studentName = name;
                 window.ProgressManager.save(true);
             }
 
-            // Report to Miss Nguyet's Google Form
-            submitStudentNameToGoogleForm(name);
+            // Report to Miss Nguyet's Google Form (skip teacher account)
+            if (!classCheck.isTeacher) {
+                submitStudentNameToGoogleForm(name);
+            }
 
-            if (nameInputError) nameInputError.style.display = 'none';
-            if (inputBoxContainer) inputBoxContainer.style.borderColor = '#0284c7';
+            if (classInputError) classInputError.style.display = 'none';
+            if (classBoxContainer) classBoxContainer.style.borderColor = '#0284c7';
             
             if (nameEntryOverlay) {
                 nameEntryOverlay.style.opacity = '0';
@@ -164,11 +246,7 @@ function initProfile() {
                 }, 350);
             }
 
-            if (sidebarProfileBox) {
-                sidebarProfileBox.style.display = 'flex';
-                sidebarStudentName.textContent = name;
-                profileAvatar.textContent = name.charAt(0).toUpperCase();
-            }
+            updateSidebarProfile(name, classCheck.classCode, classCheck.isTeacher);
 
             showToast(`Chào mừng ${name} đến với TOEIC WRITING!`, 'success');
         };
@@ -177,7 +255,11 @@ function initProfile() {
 
         studentNameInput.addEventListener('keydown', (e) => {
             if (e.key === 'Enter') {
-                handleStart();
+                if (studentClassInput && !studentClassInput.value.trim()) {
+                    studentClassInput.focus();
+                } else {
+                    handleStart();
+                }
             }
         });
 
@@ -187,14 +269,31 @@ function initProfile() {
                 if (inputBoxContainer) inputBoxContainer.style.borderColor = '#0284c7';
             }
         });
+
+        if (studentClassInput) {
+            studentClassInput.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    handleStart();
+                }
+            });
+
+            studentClassInput.addEventListener('input', () => {
+                if (classInputError) classInputError.style.display = 'none';
+                if (classBoxContainer) classBoxContainer.style.borderColor = '#0284c7';
+            });
+        }
     }
 
     if (changeNameBtn) {
         changeNameBtn.addEventListener('click', () => {
             const currentName = localStorage.getItem('toeic_student_name') || '';
+            const currentClass = localStorage.getItem('toeic_student_class') || '';
             if (studentNameInput) studentNameInput.value = currentName === 'Học Viên' ? '' : currentName;
+            if (studentClassInput) studentClassInput.value = currentClass;
             if (nameInputError) nameInputError.style.display = 'none';
             if (inputBoxContainer) inputBoxContainer.style.borderColor = '#0284c7';
+            if (classInputError) classInputError.style.display = 'none';
+            if (classBoxContainer) classBoxContainer.style.borderColor = '#0284c7';
             
             if (nameEntryOverlay) {
                 nameEntryOverlay.style.display = 'flex';
