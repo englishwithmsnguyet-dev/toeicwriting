@@ -2123,6 +2123,7 @@ window.exportProgressJSON = function() {
         ProgressManager.data.lastSaved = new Date().toISOString();
         ProgressManager.data.lastSavedFormatted = ProgressManager.formatDate(new Date());
         ProgressManager.data.studentName = state.studentName || 'HocVien';
+        ProgressManager.data.studentClass = state.studentClass || localStorage.getItem('toeic_student_class') || '';
         
         // Also capture flower garden if available
         try {
@@ -2158,6 +2159,7 @@ window.copyProgressCode = function() {
     try {
         ProgressManager.data.lastSaved = new Date().toISOString();
         ProgressManager.data.studentName = state.studentName || 'HocVien';
+        ProgressManager.data.studentClass = state.studentClass || localStorage.getItem('toeic_student_class') || '';
         const jsonStr = JSON.stringify(ProgressManager.data);
         const b64 = btoa(unescape(encodeURIComponent(jsonStr)));
         const fullCode = `TOEIC_WRITING_BACKUP::${b64}`;
@@ -2275,9 +2277,14 @@ function applyRestoredProgress(parsed) {
         }
     };
 
-    // Update student name
+    // Update student name & class (preserve class if present in backup)
     state.studentName = student;
     localStorage.setItem('toeic_student_name', student);
+    if (parsed.studentClass) {
+        state.studentClass = parsed.studentClass;
+        localStorage.setItem('toeic_student_class', parsed.studentClass);
+        localStorage.setItem('studentClass', parsed.studentClass);
+    }
     const sbName = document.getElementById('sidebarStudentName');
     if (sbName) sbName.textContent = student;
     const avatar = document.getElementById('profileAvatar');
