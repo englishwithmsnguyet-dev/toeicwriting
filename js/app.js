@@ -103,7 +103,7 @@ function submitStudentNameToGoogleForm(fullName) {
 }
 
 // Student Profile & Login Overlay Handling
-const ALLOWED_STUDENT_CLASSES = ['TOEIC2026'];
+const ALLOWED_STUDENT_CLASSES = ['TOEIC', 'TOEIC2026'];
 
 function normalizeAccountName(str) {
     return String(str || '')
